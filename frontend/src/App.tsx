@@ -353,7 +353,7 @@ function PredictionPanel({
           <strong>{prediction.predicted_category}</strong>
           <div className="confidence-block">
             <div className="confidence-label">
-              <span>Confidence</span>
+              <span>Model probability</span>
               <strong>{Math.round(prediction.confidence * 100)}%</strong>
             </div>
             <div className="confidence-track" aria-hidden="true">
