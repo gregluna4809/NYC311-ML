@@ -116,7 +116,7 @@ function getChartData(rows: AnalyticsRow[]): ChartRow[] {
     .slice(0, 10);
 }
 
-function getTrendChartData(rows: AnalyticsRow[], valueKey: "count" | "average_resolution_hours"): TrendChartRow[] {
+function getTrendChartData(rows: AnalyticsRow[], valueKey: "count" | "average_resolution_hours" | "closed_within_7_days_pct"): TrendChartRow[] {
   return rows.map((row) => ({
     month: String(row.month ?? "Unknown"),
     value: Number(row[valueKey] ?? 0),
@@ -459,7 +459,7 @@ function TrendPanel({
   title: string;
   subtitle?: string;
   rows: AnalyticsRow[];
-  valueKey: "count" | "average_resolution_hours";
+  valueKey: "count" | "average_resolution_hours" | "closed_within_7_days_pct";
   valueLabel: string;
 }) {
   const chartData = getTrendChartData(rows, valueKey);
@@ -654,10 +654,11 @@ function App() {
           valueLabel="Complaints"
         />
         <TrendPanel
-          title="Monthly average resolution time"
+          title="Share of complaints closed within 7 days"
+          subtitle="By month opened. The last 7 days are left out."
           rows={data.resolutionTrend}
-          valueKey="average_resolution_hours"
-          valueLabel="Avg hours"
+          valueKey="closed_within_7_days_pct"
+          valueLabel="% closed within 7 days"
         />
       </section>
 

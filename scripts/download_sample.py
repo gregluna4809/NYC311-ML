@@ -5,6 +5,7 @@ from calendar import monthrange
 from datetime import date, datetime, time, timedelta, timezone
 from time import sleep
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -15,7 +16,13 @@ OUTPUT_PATH = Path(__file__).resolve().parents[1] / "data" / "raw" / "311_sample
 TIMEOUT_SECONDS = 120
 PAGE_SIZE = 50000
 RETRY_WAITS = (5, 15, 45)
-SUMMARY_FIELDS = ("date", "total_records", "hourly_counts", "midnight_exact_count")
+SUMMARY_FIELDS = ("date", "total_records", "hourly_counts", "midnight_exact_count", "fetched_at")
+
+
+def new_york_today(now=None) -> date:
+    if now is None:
+        now = datetime.now(timezone.utc)
+    return now.astimezone(ZoneInfo("America/New_York")).date()
 
 
 def get_request_headers() -> dict[str, str]:
@@ -105,7 +112,7 @@ def main() -> None:
     if sample_size < 0 or refetch_days < 0:
         raise ValueError("SAMPLE_PER_DAY and REFETCH_DAYS must be nonnegative")
 
-    today = date.today()
+    today = new_york_today()
     first_day = subtract_months(today, 12)
     first_refetch_day = today - timedelta(days=refetch_days)
     cache_dir = OUTPUT_PATH.parent / "days"
@@ -116,13 +123,15 @@ def main() -> None:
     day = first_day
     while day < today:
         cache_path = cache_dir / f"{day.isoformat()}.json"
-        if not cache_path.exists() or day >= first_refetch_day:
+        cached = None
+        if cache_path.exists() and day < first_refetch_day:
+            with cache_path.open(encoding="utf-8") as cache_file:
+                cached = json.load(cache_file)
+        if cached is None or len(cached["sample"]) < min(sample_size, cached["total_records"]):
             cached = sample_day(day, sample_size)
             write_json(cache_path, cached)
             source = "fetched"
         else:
-            with cache_path.open(encoding="utf-8") as cache_file:
-                cached = json.load(cache_file)
             source = "cached"
         sample = cached["sample"][:sample_size]
         samples.extend(sample)

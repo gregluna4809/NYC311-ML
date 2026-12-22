@@ -19,6 +19,8 @@ complaints_clean = Table(
     Column("unique_key", BigInteger, primary_key=True),
     Column("created_date", TIMESTAMP),
     Column("created_time_known", Boolean),
+    Column("is_open", Boolean),
+    Column("instant_close", Boolean),
     Column("closed_date", TIMESTAMP),
     Column("agency", String(50)),
     Column("complaint_type", String(255)),
@@ -70,6 +72,8 @@ def build_row(record: dict) -> dict:
         "unique_key": record.get("unique_key"),
         "created_date": record.get("created_date"),
         "created_time_known": record.get("created_time_known"),
+        "is_open": record.get("is_open"),
+        "instant_close": record.get("instant_close"),
         "closed_date": record.get("closed_date"),
         "agency": record.get("agency"),
         "complaint_type": record.get("complaint_type"),
@@ -123,6 +127,12 @@ def main() -> None:
         with engine.begin() as connection:
             connection.execute(text(
                 "ALTER TABLE complaints_clean ADD COLUMN IF NOT EXISTS created_time_known BOOLEAN"
+            ))
+            connection.execute(text(
+                "ALTER TABLE complaints_clean ADD COLUMN IF NOT EXISTS is_open BOOLEAN"
+            ))
+            connection.execute(text(
+                "ALTER TABLE complaints_clean ADD COLUMN IF NOT EXISTS instant_close BOOLEAN"
             ))
         truncate_complaints_clean(engine)
         inserted_rows, updated_rows = upsert_records(engine, rows)

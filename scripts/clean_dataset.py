@@ -1,7 +1,8 @@
 import json
-from collections import Counter
-from datetime import datetime, time
+from collections import Counter, defaultdict
+from datetime import datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 
 INPUT_PATH = Path(__file__).resolve().parents[1] / "data" / "raw" / "311_sample.json"
@@ -13,7 +14,7 @@ def is_missing(value) -> bool:
 
 
 def parse_datetime(value):
-    if is_missing(value):
+    if not isinstance(value, str) or is_missing(value):
         return None
 
     try:
@@ -44,27 +45,71 @@ def main() -> None:
     if not isinstance(records, list):
         raise SystemExit("Unexpected file format: expected a list of records.")
 
+    counts_path = INPUT_PATH.with_name("daily_counts.json")
+    new_york = ZoneInfo("America/New_York")
+    with counts_path.open(encoding="utf-8") as source:
+        snapshots = {
+            day["date"]: datetime.fromisoformat(day["fetched_at"]).astimezone(new_york).replace(tzinfo=None)
+            for day in json.load(source)
+        }
+
+    counts = Counter()
+    valid = []
+    groups = defaultdict(Counter)
+    for record in records:
+        created = parse_datetime(record.get("created_date")) if isinstance(record, dict) else None
+        if created is None:
+            counts["missing"] += 1
+            continue
+        spelling = record.get("complaint_type")
+        if isinstance(spelling, str):
+            spelling = " ".join(spelling.split())
+            groups[spelling.casefold()][spelling] += 1
+        valid.append((record, created, spelling))
+
+    canonical = {}
+    for key, spellings in groups.items():
+        preferred = [name for name in spellings if any(c.islower() for c in name)]
+        canonical[key] = min(preferred or spellings, key=lambda name: (-spellings[name], name))
+
     cleaned_records = []
     category_counts = Counter()
+    for record, created_date, spelling in valid:
+        if isinstance(spelling, str):
+            name = canonical[spelling.casefold()]
+            counts["merged"] += name != record["complaint_type"]
+            record["complaint_type"] = name
 
-    for record in records:
-        if not isinstance(record, dict):
+        day = record["created_date"][:10]
+        if day not in snapshots:
+            raise SystemExit(f"Missing snapshot for {day} in {counts_path}")
+        snapshot = snapshots[day]
+        if snapshot - created_date < timedelta(hours=168):
+            counts["young"] += 1
             continue
 
-        created_date = parse_datetime(record.get("created_date"))
         closed_date = parse_datetime(record.get("closed_date"))
-
-        if created_date is None or closed_date is None:
+        resolution_hours = None
+        if closed_date is None:
+            counts["open"] += 1
+        elif closed_date < created_date:
+            counts["negative"] += 1
             continue
-
-        resolution_hours = (closed_date - created_date).total_seconds() / 3600
-        if resolution_hours < 0:
+        elif closed_date > snapshot:
+            counts["future"] += 1
             continue
+        else:
+            resolution_hours = (closed_date - created_date).total_seconds() / 3600
 
         cleaned_record = dict(record)
         cleaned_record["created_time_known"] = created_date.time() != time.min
         cleaned_record["resolution_hours"] = resolution_hours
-        cleaned_record["resolution_category"] = get_resolution_category(resolution_hours)
+        cleaned_record["is_open"] = closed_date is None
+        cleaned_record["instant_close"] = resolution_hours is not None and resolution_hours <= 1 / 60
+        counts["instant"] += cleaned_record["instant_close"]
+        cleaned_record["resolution_category"] = (
+            "Over 7 Days" if resolution_hours is None else get_resolution_category(resolution_hours)
+        )
 
         cleaned_records.append(cleaned_record)
         category_counts[cleaned_record["resolution_category"]] += 1
@@ -80,6 +125,17 @@ def main() -> None:
     print("Category distribution:")
     for category, count in category_counts.items():
         print(f"- {category}: {count}")
+    print(f"Dropped missing or unreadable created date: {counts['missing']}")
+    print(f"Dropped too new: {counts['young']}")
+    print(f"Dropped negative duration: {counts['negative']}")
+    print(f"Dropped closed after snapshot: {counts['future']}")
+    print(f"Kept open labeled Over 7 Days: {counts['open']}")
+    print(f"Kept instant closures flagged: {counts['instant']}")
+    print(f"Complaint type values merged: {counts['merged']}")
+    for key, spellings in groups.items():
+        if len(spellings) > 1:
+            originals = ", ".join(f"{name} ({count})" for name, count in spellings.items())
+            print(f"{canonical[key]}: {originals}")
 
 
 if __name__ == "__main__":

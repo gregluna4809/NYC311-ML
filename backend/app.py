@@ -299,10 +299,12 @@ def analytics_trends_resolution() -> list[dict]:
         """
         SELECT
             TO_CHAR(DATE_TRUNC('month', created_date), 'YYYY-MM') AS month,
-            ROUND(AVG(resolution_hours)::numeric, 2) AS average_resolution_hours
+            ROUND(100.0 * COUNT(*) FILTER (
+                WHERE is_open IS NOT TRUE AND resolution_hours < 168
+            ) / COUNT(*), 1) AS closed_within_7_days_pct,
+            COUNT(*) AS records
         FROM complaints_clean
         WHERE created_date IS NOT NULL
-            AND resolution_hours IS NOT NULL
         GROUP BY DATE_TRUNC('month', created_date)
         ORDER BY DATE_TRUNC('month', created_date);
         """
