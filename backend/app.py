@@ -1,3 +1,5 @@
+import json
+from functools import lru_cache
 import os
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 ROOT_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = ROOT_DIR / ".env"
 MODEL_PATH = ROOT_DIR / "models" / "enhanced_xgboost_pipeline.joblib"
+METRICS_PATH = ROOT_DIR / "models" / "metrics.json"
 ENHANCED_FEATURE_COLUMNS = [
     "agency",
     "complaint_type",
@@ -309,3 +312,29 @@ def analytics_trends_resolution() -> list[dict]:
         ORDER BY DATE_TRUNC('month', created_date);
         """
     )
+
+
+@lru_cache(maxsize=1)
+def read_metrics(modified_ns: int) -> dict:
+    return json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+
+
+@app.get("/model/metrics")
+def model_metrics() -> dict:
+    try:
+        metrics = read_metrics(METRICS_PATH.stat().st_mtime_ns)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Cannot read models/metrics.json. Run scripts/evaluate_model.py.",
+        ) from exc
+
+    keys = ("trained_at", "training_records", "first_created", "last_created")
+    artifact = matches = None
+    if isinstance(prediction_artifact, dict) and all(key in prediction_artifact for key in keys):
+        artifact = {key: prediction_artifact[key] for key in keys}
+        matches = (
+            artifact["training_records"] == metrics["data"]["records"]
+            and artifact["last_created"] == metrics["data"]["last_created"]
+        )
+    return {**metrics, "model_artifact": artifact, "model_matches_metrics": matches}

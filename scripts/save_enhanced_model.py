@@ -1,3 +1,5 @@
+import os
+from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
@@ -61,7 +63,7 @@ def load_training_data() -> pd.DataFrame:
         raise SystemExit(f"Missing required columns: {', '.join(missing_columns)}")
 
     model_data = add_time_features(data)
-    model_data = model_data[FEATURE_COLUMNS + [TARGET_COLUMN]].dropna()
+    model_data = model_data[["created_date"] + FEATURE_COLUMNS + [TARGET_COLUMN]].dropna()
     if model_data.empty:
         raise SystemExit("No complete records available for training.")
 
@@ -89,10 +91,16 @@ def main() -> None:
         "label_encoder": label_encoder,
         "feature_columns": FEATURE_COLUMNS,
         "target_column": TARGET_COLUMN,
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "training_records": len(model_data),
+        "first_created": str(pd.to_datetime(model_data["created_date"]).min().date()),
+        "last_created": str(pd.to_datetime(model_data["created_date"]).max().date()),
     }
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(saved_model, OUTPUT_PATH)
+    temporary = OUTPUT_PATH.with_name(OUTPUT_PATH.name + ".tmp")
+    joblib.dump(saved_model, temporary)
+    os.replace(temporary, OUTPUT_PATH)
     print(f"Enhanced XGBoost model pipeline saved to: {OUTPUT_PATH}")
 
 

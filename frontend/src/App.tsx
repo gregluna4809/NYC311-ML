@@ -79,12 +79,17 @@ const initialData: AnalyticsState = {
 
 const chartColors = ["#005ea8", "#111111", "#6b7280", "#8ecae6", "#f9a825", "#4b5563", "#0072bc", "#9ca3af"];
 const dayOptions = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const modelPerformance = [
-  { label: "Majority Class Baseline", value: 44.3 },
-  { label: "Logistic Regression", value: 72.1 },
-  { label: "XGBoost", value: 72.9 },
-  { label: "Enhanced XGBoost", value: 74.4 },
-];
+type ModelMetrics = {
+  generated_at: string;
+  model_matches_metrics: boolean | null;
+  split: { test_months: string[]; test_records: number };
+  overall: {
+    accuracy: number;
+    complaint_type_lookup_accuracy: number;
+    majority_baseline_accuracy: number;
+    per_category: Record<string, { recall: number }>;
+  };
+};
 
 const initialPredictionForm: PredictionFormState = {
   agency: "",
@@ -142,14 +147,53 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
 }
 
 function ModelPerformancePanel() {
+  const [metrics, setMetrics] = useState<ModelMetrics | null | undefined>(undefined);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/model/metrics`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(setMetrics)
+      .catch(() => {
+        if (!controller.signal.aborted) setMetrics(null);
+      });
+    return () => controller.abort();
+  }, []);
+
+  if (!metrics) {
+    return (
+      <section className="panel model-panel">
+        {metrics === undefined ? "Loading model measurements" : "Model measurements are not available."}
+      </section>
+    );
+  }
+
+  const { overall, split } = metrics;
+  const months = split.test_months;
+  const model = overall.accuracy;
+  const lookup = overall.complaint_type_lookup_accuracy;
+  const difference = (model - lookup) * 100;
+  const bars = [
+    { label: "Enhanced XGBoost (this model)", value: model * 100 },
+    { label: "Each complaint type's usual outcome", value: lookup * 100 },
+    { label: "Always the most common outcome", value: overall.majority_baseline_accuracy * 100 },
+  ];
+  const comparison = Math.abs(difference) < 1
+    ? `The model is about as accurate as predicting each complaint type's usual outcome (${(model * 100).toFixed(1)}% vs ${(lookup * 100).toFixed(1)}%).`
+    : `The model is ${Math.abs(difference).toFixed(1)} points ${difference > 0 ? "more" : "less"} accurate than predicting each complaint type's usual outcome.`;
+  const date = new Date(metrics.generated_at).toLocaleDateString("en-US", { timeZone: "America/New_York" });
+
   return (
     <section className="panel model-panel">
       <header className="panel-header">
-        <h2>Model Performance</h2>
-        <span>Validation accuracy</span>
+        <h2>Model accuracy on recent months</h2>
+        <span>Tested on {months[0]} to {months[months.length - 1]}, trained on earlier months</span>
       </header>
-      <div className="model-list">
-        {modelPerformance.map((model) => (
+      <div className="model-list measured-bars">
+        {bars.map((model) => (
           <div className="model-row" key={model.label}>
             <div className="model-row-top">
               <span>{model.label}</span>
@@ -161,6 +205,30 @@ function ModelPerformancePanel() {
           </div>
         ))}
       </div>
+      <p className="measurement-copy">{comparison}</p>
+      <h3 className="measurement-copy">Correct by actual outcome</h3>
+      <table>
+        <thead>
+          <tr><th>Actual outcome</th><th>Predicted correctly</th></tr>
+        </thead>
+        <tbody>
+          {["Same Day", "1-3 Days", "3-7 Days", "Over 7 Days"].map((category) => {
+            const result = overall.per_category[category];
+            return result && (
+              <tr key={category}>
+                <td>{category}</td>
+                <td>{(result.recall * 100).toFixed(1)}%</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <footer className="measurement-copy">
+        Measured on {split.test_records.toLocaleString()} complaints. Updated {date}.
+        {metrics.model_matches_metrics === false && (
+          <div>The model in use was trained on different data than these measurements.</div>
+        )}
+      </footer>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timezone
 from math import sqrt
 from pathlib import Path
@@ -233,5 +234,7 @@ def print_report(report):
 if __name__ == "__main__":
     report = rounded(measure(*load_data()))
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    temporary = OUTPUT_PATH.with_name(OUTPUT_PATH.name + ".tmp")
+    temporary.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    os.replace(temporary, OUTPUT_PATH)
     print_report(report)

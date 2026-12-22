@@ -13,4 +13,7 @@ cd "${PROJECT_ROOT}"
 
 docker compose run --rm dataloader
 
+echo "[$(timestamp)] Restarting backend"
+docker compose restart backend
+
 echo "[$(timestamp)] NYC311 data refresh completed"

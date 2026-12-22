@@ -1,13 +1,7 @@
-# Models
+# Model files
 
-This directory stores the trained model artifact used by the FastAPI prediction endpoint.
+`save_enhanced_model.py` writes `enhanced_xgboost_pipeline.joblib`.
+`evaluate_model.py` writes `metrics.json`.
 
-## Current Artifact
-
-```text
-enhanced_xgboost_pipeline.joblib
-```
-
-The deployed backend loads this Joblib artifact at startup and uses it to serve `/predict` requests.
-
-The selected model is the Enhanced XGBoost model described in the root README.
+In Docker, the dataloader writes both files to the `nyc311_models` volume and the backend reads them.
+Every refresh regenerates both files. Neither is committed.

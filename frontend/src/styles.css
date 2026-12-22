@@ -538,3 +538,11 @@ th:last-child {
     padding: 14px 10px 10px;
   }
 }
+
+.measured-bars {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.measurement-copy {
+  margin: 14px 18px;
+}

@@ -83,7 +83,7 @@ def build_row(record: dict) -> dict:
     }
 
 
-def upsert_records(engine, rows: list[dict]) -> tuple[int, int]:
+def upsert_records(connection, rows: list[dict]) -> tuple[int, int]:
     if not rows:
         return 0, 0
 
@@ -101,28 +101,22 @@ def upsert_records(engine, rows: list[dict]) -> tuple[int, int]:
         .returning(text("(xmax = 0) AS inserted"))
     )
 
-    with engine.begin() as connection:
-        results = connection.execute(upsert_statement).fetchall()
+    results = connection.execute(upsert_statement).fetchall()
 
     inserted_rows = sum(1 for row in results if row.inserted)
     updated_rows = len(results) - inserted_rows
     return inserted_rows, updated_rows
 
 
-def truncate_complaints_clean(engine) -> None:
-    with engine.begin() as connection:
-        connection.execute(text("TRUNCATE TABLE complaints_clean;"))
-
-    print("Wiped complaints_clean before loading new records.")
-
-
 def main() -> None:
-    database_url = get_database_url()
     records = load_records()
     rows = [build_row(record) for record in records if record.get("unique_key") is not None]
 
+    if not rows:
+        raise SystemExit("No records to load; complaints_clean left unchanged.")
+
     try:
-        engine = create_engine(database_url)
+        engine = create_engine(get_database_url())
         metadata.create_all(engine, tables=[complaints_clean])
         with engine.begin() as connection:
             connection.execute(text(
@@ -134,11 +128,17 @@ def main() -> None:
             connection.execute(text(
                 "ALTER TABLE complaints_clean ADD COLUMN IF NOT EXISTS instant_close BOOLEAN"
             ))
-        truncate_complaints_clean(engine)
-        inserted_rows, updated_rows = upsert_records(engine, rows)
+        inserted_rows = updated_rows = 0
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM complaints_clean"))
+            for start in range(0, len(rows), 5000):
+                inserted, updated = upsert_records(connection, rows[start:start + 5000])
+                inserted_rows += inserted
+                updated_rows += updated
     except SQLAlchemyError as exc:
         raise SystemExit(f"Database operation failed: {exc}") from exc
 
+    print("Replaced complaints_clean in one transaction.")
     print(f"Total records processed: {len(rows)}")
     print(f"Rows inserted: {inserted_rows}")
     print(f"Rows updated: {updated_rows}")
