@@ -37,6 +37,10 @@ def add_time_features(data: pd.DataFrame) -> pd.DataFrame:
     data = data.copy()
     created_dates = pd.to_datetime(data["created_date"], errors="coerce")
     data["hour_of_day"] = created_dates.dt.hour
+    if "created_time_known" in data.columns:
+        unknown = data["created_time_known"].eq(False).fillna(False)
+        if unknown.any():
+            data["hour_of_day"] = data["hour_of_day"].astype(object).mask(unknown, "unknown")
     data["day_of_week"] = created_dates.dt.day_name()
     data["month"] = created_dates.dt.month
     data["weekend_flag"] = created_dates.dt.weekday >= 5

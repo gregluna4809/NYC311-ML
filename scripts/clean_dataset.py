@@ -1,6 +1,6 @@
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 
 
@@ -62,6 +62,7 @@ def main() -> None:
             continue
 
         cleaned_record = dict(record)
+        cleaned_record["created_time_known"] = created_date.time() != time.min
         cleaned_record["resolution_hours"] = resolution_hours
         cleaned_record["resolution_category"] = get_resolution_category(resolution_hours)
 

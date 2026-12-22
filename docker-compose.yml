@@ -22,6 +22,8 @@ services:
         condition: service_healthy
     env_file:
       - .env
+    volumes:
+      - nyc311_data:/app/data
     entrypoint: []
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-nyc311}:${POSTGRES_PASSWORD:-nyc311_password}@postgres:5432/${POSTGRES_DB:-nyc311_ml}
@@ -63,6 +65,7 @@ services:
 
 volumes:
   postgres_data:
+  nyc311_data:
 
 networks:
   edge:

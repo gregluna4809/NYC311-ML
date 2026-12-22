@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 
-from sqlalchemy import BigInteger, Column, Float, MetaData, String, Table, TIMESTAMP, create_engine, text
+from sqlalchemy import BigInteger, Boolean, Column, Float, MetaData, String, Table, TIMESTAMP, create_engine, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -18,6 +18,7 @@ complaints_clean = Table(
     metadata,
     Column("unique_key", BigInteger, primary_key=True),
     Column("created_date", TIMESTAMP),
+    Column("created_time_known", Boolean),
     Column("closed_date", TIMESTAMP),
     Column("agency", String(50)),
     Column("complaint_type", String(255)),
@@ -68,6 +69,7 @@ def build_row(record: dict) -> dict:
     return {
         "unique_key": record.get("unique_key"),
         "created_date": record.get("created_date"),
+        "created_time_known": record.get("created_time_known"),
         "closed_date": record.get("closed_date"),
         "agency": record.get("agency"),
         "complaint_type": record.get("complaint_type"),
@@ -118,6 +120,10 @@ def main() -> None:
     try:
         engine = create_engine(database_url)
         metadata.create_all(engine, tables=[complaints_clean])
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE complaints_clean ADD COLUMN IF NOT EXISTS created_time_known BOOLEAN"
+            ))
         truncate_complaints_clean(engine)
         inserted_rows, updated_rows = upsert_records(engine, rows)
     except SQLAlchemyError as exc:
