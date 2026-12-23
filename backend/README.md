@@ -2,6 +2,8 @@
 
 The backend is a FastAPI service that exposes NYC 311 analytics, metadata, and machine learning prediction endpoints.
 
+See [authentication and local setup](../docs/AUTHENTICATION.md) for migrations, invitations and recovery. All analytics, metadata, prediction and model endpoints require a session.
+
 ## Implemented Endpoints
 
 ### Health
@@ -21,7 +23,7 @@ GET /analytics/trends/volume
 GET /analytics/trends/resolution
 ```
 
-The trend endpoints provide monthly complaint-volume analytics and monthly average resolution-time analytics from PostgreSQL.
+The trend endpoints provide monthly complaint-volume analytics and monthly shares closed within seven days from PostgreSQL.
 
 ### Metadata
 

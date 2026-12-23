@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" viewBox="0 0 900 240">
+  <defs>
+    <pattern id="windows" width="11" height="13" patternUnits="userSpaceOnUse">
+      <path stroke="#5698ae" stroke-width="2" d="M3 2v4m4 1v3"/>
+    </pattern>
+    <pattern id="cables" width="12" height="150" patternUnits="userSpaceOnUse">
+      <path d="M0 0v150" stroke="#5698ae"/>
+    </pattern>
+    <path id="city" d="M0 195V96h33v32h14V80h9V67h18v13h9v74h16v-46h23V94h17v39h23V83h6V64h4V49h7V35h9v14h7v15h4v19h6v72h17V97h23v38h12v-21h7V91h27v75h13V78h11V62h17v16h8v43h23v31h19V86h28v22h15V67h7V53h17v14h8v65h22V91h33v57h30v-41h37v39h19V77h29v35h10V92h35v50h23V76h23v50h11V83h35v43h26V97h42v37h13V56h31v56h23V77h44v118Z"/>
+    <g id="tower" fill="#092139" stroke="#5fadc1" stroke-width="1.5">
+      <path fill-rule="evenodd" d="M-25 200V60h-3v-8h6V42h7v9h11V41h8v10h11V42h7v10h6v8h-3v140Zm6-8V95q0-12 8-20 8 8 8 20v97Zm22 0V95q0-12 8-20 8 8 8 20v97Z"/>
+      <path d="M-25 62h50M-25 68h50M-26 157h52M-26 163h52"/>
+    </g>
+  </defs>
+  <g fill="#153754" stroke="#366681">
+    <path d="M0 195V72h22V52h28v81h45V72h12V61h18v11h10v50h58V94h28V61h19v25h18V50h26v85h72V48h37v79h44V88h30V33h32v53h20V55h39v69h79V38h29v99h42V51h49v65h54V75h37v37h33V27h39v168Z" opacity=".55"/>
+    <use href="#city"/>
+    <use href="#city" fill="url(#windows)" opacity=".45"/>
+    <path d="M183 35V5m-8 48v89m8-97v93m8-85v93M51 96h32m177 15h31m14-14h34" fill="none"/>
+  </g>
+  <g fill="none" stroke="#4e93a8" stroke-width="1.4">
+    <path fill="url(#cables)" d="M0 180Q210 180 430 56Q590 210 750 56Q834 138 900 142v30Q450 148 0 182Z"/>
+    <path d="M0 176Q228 170 430 50Q590 204 750 50Q834 132 900 136M245 168l185-112 129 103M618 159 750 56l143 113"/>
+  </g>
+  <use href="#tower" x="430"/><use href="#tower" x="750"/>
+  <path d="M0 179Q450 133 900 169v10Q450 144 0 189Z" fill="#0a233d" stroke="#67b9c9" stroke-width="2"/>
+  <path d="M0 196h900M24 208h142m85-4h191m44 8h118m68-7h157m-470 17h85m262-4h105M60 227h164m350 4h110" stroke="#47849d" opacity=".8"/>
+</svg>

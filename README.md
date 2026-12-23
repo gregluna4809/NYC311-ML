@@ -1,6 +1,6 @@
 # NYC311-ML
 
-## Live Demo
+## Application (invitation required)
 
 [https://nyc311.pulse-forge.com](https://nyc311.pulse-forge.com)
 
@@ -242,18 +242,7 @@ In production, the app sits behind a Caddy reverse proxy that handles HTTPS. The
 
 ## Running Locally
 
-From a fresh clone, make sure the frontend has a local environment file:
-
-```ini
-# frontend/.env
-VITE_API_BASE_URL=http://localhost:8001
-```
-
-Then run the full stack with Docker Compose:
-
-```bash
-docker compose up --build
-```
+Follow the [authentication setup guide](docs/AUTHENTICATION.md) to migrate PostgreSQL, create the first administrator interactively and start the local services. The dashboard requires sign-in. There is no public registration.
 
 The base Compose file is shaped for production, where Caddy connects to the app on the external `edge` network. For local development, `docker-compose.override.yml` is picked up automatically and publishes the ports you need.
 
@@ -269,11 +258,7 @@ The backend API will be available at:
 http://localhost:8001
 ```
 
-FastAPI docs will be available at:
-
-```text
-http://localhost:8001/docs
-```
+The public health check is at `/health`. Interactive API docs are disabled. Analytics, metadata, model measurements and prediction requests require a signed-in session.
 
 ---
 

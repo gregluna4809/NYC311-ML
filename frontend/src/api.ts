@@ -1,6 +1,6 @@
 const API_BASE_URL =
   (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env
-    .VITE_API_BASE_URL ?? "http://localhost:8001";
+    .VITE_API_BASE_URL ?? "/api";
 export type PredictionFormState = {
   agency: string;
   complaint_type: string;
@@ -55,10 +55,55 @@ type Responses = {
 export type Endpoint = keyof Responses;
 export type Data<P extends Endpoint> = Responses[P];
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
-  const response = await fetch(API_BASE_URL + path, options);
-  if (!response.ok) throw new Error(String(response.status));
+export type Role = "Admin" | "Analyst";
+export type Member = { id: number; name: string; email: string; role: Role };
+export type Session = Member & { expires_at: string };
+export type Directory = {
+  users: (Member & { active: boolean })[];
+  invites: { id: number; email: string; role: Role; expires_at: string }[];
+};
+export type Delivery = { link: string; expires_at: string };
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(API_BASE_URL + path, {
+    ...options,
+    credentials: "include",
+    cache: "no-store",
+    headers:
+      options.method === "POST"
+        ? { "Content-Type": "application/json", "X-NYC311-CSRF": "1" }
+        : {},
+  });
+  if (!response.ok) {
+    if (response.status === 401 && !["/auth/login", "/auth/me"].includes(path))
+      window.dispatchEvent(new Event("signed-out"));
+    if (response.status === 403 && path.startsWith("/admin/"))
+      window.dispatchEvent(new Event("check-session"));
+    const body = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      typeof body?.detail === "string"
+        ? body.detail
+        : "Request failed. Please try again.",
+    );
+  }
   return response.json();
+}
+
+export function post<T = void>(path: string, data: unknown = {}) {
+  return request<T>(path, { method: "POST", body: JSON.stringify(data) });
 }
 
 export function get<P extends Endpoint>(path: P, signal: AbortSignal) {
@@ -69,7 +114,6 @@ export function predict(form: PredictionFormState, signal: AbortSignal) {
   return request<PredictionResponse>("/predict", {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       ...form,
       weekend_flag: ["Saturday", "Sunday"].includes(form.day_of_week),

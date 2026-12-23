@@ -1,22 +1,27 @@
 import json
+from contextlib import asynccontextmanager
 from functools import lru_cache
-import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 import joblib
 import pandas as pd
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import admin, auth
+from .database import engine
+from .security import ORIGINS, current
 
 # Run with:
 # uvicorn backend.app:app --reload
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-ENV_PATH = ROOT_DIR / ".env"
+
 MODEL_PATH = ROOT_DIR / "models" / "enhanced_xgboost_pipeline.joblib"
 METRICS_PATH = ROOT_DIR / "models" / "metrics.json"
 ENHANCED_FEATURE_COLUMNS = [
@@ -32,20 +37,56 @@ ENHANCED_FEATURE_COLUMNS = [
 prediction_artifact = None
 prediction_artifact_error: str | None = None
 
-app = FastAPI(title="NYC Civic ML API")
+
+@asynccontextmanager
+async def lifespan(app):
+    load_prediction_artifact()
+    yield
+
+
+app = FastAPI(
+    lifespan=lifespan,
+    title="NYC Civic ML API",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+protected = APIRouter(dependencies=[Depends(current)])
+app.include_router(auth.router)
+app.include_router(admin.router)
+
+
+def failure(status, message):
+    return JSONResponse({"detail": message}, status_code=status)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    return failure(422, "Check the submitted fields and try again.")
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    # Only credentialed requests from explicitly trusted browser origins may write.
+    if request.method not in ("GET", "HEAD", "OPTIONS") and (
+        request.headers.get("origin") not in ORIGINS
+        or request.headers.get("x-nyc311-csrf") != "1"
+    ):
+        return failure(403, "Untrusted request. Reload the application and try again.")
+    try:
+        response = await call_next(request)
+    except Exception:
+        return failure(500, "Service unavailable. Please try again later.")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:8080",
-        "http://127.0.0.1:8080",
-        "http://nyc311.pulse-forge.com:8080",
-    ],
+    allow_origins=ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-NYC311-CSRF"],
 )
 
 
@@ -59,35 +100,6 @@ class PredictionRequest(BaseModel):
     weekend_flag: bool
 
 
-def load_env_file() -> None:
-    if not ENV_PATH.exists():
-        return
-
-    with ENV_PATH.open("r", encoding="utf-8") as env_file:
-        for line in env_file:
-            stripped_line = line.strip()
-            if not stripped_line or stripped_line.startswith("#") or "=" not in stripped_line:
-                continue
-
-            key, value = stripped_line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip().strip("'\""))
-
-
-def get_database_url() -> str:
-    load_env_file()
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        raise RuntimeError("DATABASE_URL is not set in .env or the environment.")
-    return database_url
-
-
-try:
-    engine = create_engine(get_database_url())
-except RuntimeError:
-    engine = None
-
-
-@app.on_event("startup")
 def load_prediction_artifact() -> None:
     global prediction_artifact, prediction_artifact_error
 
@@ -105,22 +117,16 @@ def load_prediction_artifact() -> None:
 
 
 def fetch_count_rows(query: str) -> list[dict]:
-    if engine is None:
-        raise HTTPException(status_code=500, detail="Database is not configured.")
-
     try:
         with engine.connect() as connection:
             rows = connection.execute(text(query)).fetchall()
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=500, detail=f"Database query failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Analytics unavailable.") from exc
 
     return [dict(row._mapping) for row in rows]
 
 
 def fetch_complaint_type_metadata() -> list[dict]:
-    if engine is None:
-        raise HTTPException(status_code=500, detail="Database is not configured.")
-
     try:
         with engine.connect() as connection:
             rows = connection.execute(
@@ -133,7 +139,7 @@ def fetch_complaint_type_metadata() -> list[dict]:
                 )
             ).fetchall()
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=500, detail=f"Database query failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Analytics unavailable.") from exc
 
     grouped_complaints: dict[str, list[str]] = {}
     for row in rows:
@@ -156,8 +162,7 @@ def get_predicted_class_confidence(probabilities, predicted_class) -> float:
 
 def predict_resolution_category(payload: PredictionRequest) -> dict:
     if prediction_artifact is None:
-        detail = prediction_artifact_error or "Prediction model is not loaded."
-        raise HTTPException(status_code=500, detail=detail)
+        raise HTTPException(status_code=500, detail="Prediction unavailable.")
 
     feature_row = {
         "agency": payload.agency,
@@ -171,8 +176,12 @@ def predict_resolution_category(payload: PredictionRequest) -> dict:
 
     try:
         if isinstance(prediction_artifact, dict):
-            feature_columns = prediction_artifact.get("feature_columns", ENHANCED_FEATURE_COLUMNS)
-            input_frame = pd.DataFrame([{column: feature_row[column] for column in feature_columns}])
+            feature_columns = prediction_artifact.get(
+                "feature_columns", ENHANCED_FEATURE_COLUMNS
+            )
+            input_frame = pd.DataFrame(
+                [{column: feature_row[column] for column in feature_columns}]
+            )
             label_encoder = prediction_artifact["label_encoder"]
 
             if "pipeline" in prediction_artifact:
@@ -188,8 +197,12 @@ def predict_resolution_category(payload: PredictionRequest) -> dict:
 
             predicted_class = int(prediction[0])
             return {
-                "predicted_category": str(label_encoder.inverse_transform([predicted_class])[0]),
-                "confidence": get_predicted_class_confidence(probabilities, predicted_class),
+                "predicted_category": str(
+                    label_encoder.inverse_transform([predicted_class])[0]
+                ),
+                "confidence": get_predicted_class_confidence(
+                    probabilities, predicted_class
+                ),
             }
 
         prediction = prediction_artifact.predict([feature_row])
@@ -204,12 +217,8 @@ def predict_resolution_category(payload: PredictionRequest) -> dict:
             "predicted_category": str(predicted_class),
             "confidence": confidence,
         }
-    except KeyError as exc:
-        raise HTTPException(status_code=500, detail=f"Model artifact missing key: {exc}") from exc
-    except AttributeError as exc:
-        raise HTTPException(status_code=500, detail=f"Prediction model does not support confidence scores: {exc}") from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Prediction unavailable.") from exc
 
 
 @app.get("/health")
@@ -217,7 +226,7 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/predict")
+@protected.post("/predict")
 def predict(payload: PredictionRequest) -> dict:
     prediction = predict_resolution_category(payload)
     return {
@@ -227,12 +236,12 @@ def predict(payload: PredictionRequest) -> dict:
     }
 
 
-@app.get("/metadata/complaint-types")
+@protected.get("/metadata/complaint-types")
 def complaint_type_metadata() -> list[dict]:
     return fetch_complaint_type_metadata()
 
 
-@app.get("/analytics/categories")
+@protected.get("/analytics/categories")
 def analytics_categories() -> list[dict]:
     return fetch_count_rows(
         """
@@ -244,7 +253,7 @@ def analytics_categories() -> list[dict]:
     )
 
 
-@app.get("/analytics/boroughs")
+@protected.get("/analytics/boroughs")
 def analytics_boroughs() -> list[dict]:
     return fetch_count_rows(
         """
@@ -256,7 +265,7 @@ def analytics_boroughs() -> list[dict]:
     )
 
 
-@app.get("/analytics/agencies")
+@protected.get("/analytics/agencies")
 def analytics_agencies() -> list[dict]:
     return fetch_count_rows(
         """
@@ -268,7 +277,7 @@ def analytics_agencies() -> list[dict]:
     )
 
 
-@app.get("/analytics/top-complaints")
+@protected.get("/analytics/top-complaints")
 def analytics_top_complaints() -> list[dict]:
     return fetch_count_rows(
         """
@@ -281,7 +290,7 @@ def analytics_top_complaints() -> list[dict]:
     )
 
 
-@app.get("/analytics/trends/volume")
+@protected.get("/analytics/trends/volume")
 def analytics_trends_volume() -> list[dict]:
     return fetch_count_rows(
         """
@@ -296,7 +305,7 @@ def analytics_trends_volume() -> list[dict]:
     )
 
 
-@app.get("/analytics/trends/resolution")
+@protected.get("/analytics/trends/resolution")
 def analytics_trends_resolution() -> list[dict]:
     return fetch_count_rows(
         """
@@ -319,22 +328,27 @@ def read_metrics(modified_ns: int) -> dict:
     return json.loads(METRICS_PATH.read_text(encoding="utf-8"))
 
 
-@app.get("/model/metrics")
+@protected.get("/model/metrics")
 def model_metrics() -> dict:
     try:
         metrics = read_metrics(METRICS_PATH.stat().st_mtime_ns)
     except (OSError, ValueError) as exc:
         raise HTTPException(
             status_code=503,
-            detail="Cannot read models/metrics.json. Run scripts/evaluate_model.py.",
+            detail="Model measurements unavailable.",
         ) from exc
 
     keys = ("trained_at", "training_records", "first_created", "last_created")
     artifact = matches = None
-    if isinstance(prediction_artifact, dict) and all(key in prediction_artifact for key in keys):
+    if isinstance(prediction_artifact, dict) and all(
+        key in prediction_artifact for key in keys
+    ):
         artifact = {key: prediction_artifact[key] for key in keys}
         matches = (
             artifact["training_records"] == metrics["data"]["records"]
             and artifact["last_created"] == metrics["data"]["last_created"]
         )
     return {**metrics, "model_artifact": artifact, "model_matches_metrics": matches}
+
+
+app.include_router(protected)

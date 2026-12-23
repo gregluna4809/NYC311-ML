@@ -314,3 +314,98 @@ footer {
     scroll-margin-top: 70px;
   }
 }
+
+aside {
+  overflow-y: auto;
+  max-height: 100dvh;
+}
+.profile {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #304563;
+  overflow-wrap: anywhere;
+}
+.profile button {
+  background: #244e88;
+}
+.entry {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  background: #102442;
+  padding: 20px;
+}
+.entry > div {
+  width: min(420px, 100%);
+  min-width: 0;
+}
+.entry > div > strong {
+  color: white;
+  font-size: 22px;
+}
+.entry > div > a {
+  color: white;
+}
+.entry section {
+  margin: 18px 0;
+  padding: clamp(20px, 4vw, 34px);
+}
+.entry p {
+  margin-top: 20px;
+  font-size: 14px;
+}
+input {
+  display: block;
+  width: 100%;
+  border: 1px solid #a8b9cf;
+  border-radius: 8px;
+  color: inherit;
+  font: 400 16px system-ui;
+  padding: 11px;
+  margin-top: 5px;
+}
+section {
+  overflow-wrap: anywhere;
+}
+.person,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.person {
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.person:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.actions select {
+  width: auto;
+  margin: 0;
+}
+.actions button {
+  font-size: 14px;
+}
+.secondary {
+  background: #eaf1fb;
+  color: #1c4a94;
+}
+.secondary:hover {
+  background: #d9e7fa;
+}
+.delivery {
+  border-color: #729be3;
+}
+.delivery .actions {
+  margin-top: 12px;
+}
+@media (min-width: 900px) {
+  .invite {
+    grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) auto;
+    align-items: end;
+  }
+}

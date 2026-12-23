@@ -1,12 +1,14 @@
 services:
   backend:
+    environment:
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     networks: !override
       - default
 
   frontend:
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     networks: !override
       - default

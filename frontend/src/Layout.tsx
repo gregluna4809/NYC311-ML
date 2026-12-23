@@ -1,3 +1,4 @@
+import { Logout, useSession } from "./Session";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
@@ -35,13 +36,14 @@ export function Icon({ path }: { path: string }) {
 }
 
 export function Layout() {
+  const { user } = useSession();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     document.title =
-      (pages.find(([url]) => url === pathname)?.[1] ?? "Analytics") +
-      " · NYC311-ML";
+      (pages.find(([url]) => url === pathname)?.[1] ??
+        (pathname === "/account" ? "Account" : "Users")) + " · NYC311-ML";
     setOpen(false);
     main.current?.focus();
     window.scrollTo(0, 0);
@@ -70,6 +72,17 @@ export function Layout() {
               {title}
             </NavLink>
           ))}
+          <div className="profile">
+            {user?.role === "Admin" && (
+              <NavLink to="/admin/users" onClick={() => setOpen(false)}>
+                Users
+              </NavLink>
+            )}
+            <NavLink to="/account" onClick={() => setOpen(false)}>
+              Account · {user?.name}
+            </NavLink>
+            <Logout />
+          </div>
         </nav>
       </aside>
       <main ref={main} tabIndex={-1}>

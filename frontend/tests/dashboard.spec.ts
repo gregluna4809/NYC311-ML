@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        id: 22,
+        email: "test@example.org",
+        name: "Test",
+        role: "Analyst",
+        expires_at: new Date(Date.now() + 3600000).toISOString(),
+      },
+    }),
+  );
+});
+
 const boroughs = [{ borough: "QUEENS", count: 17 }];
 
 test("mobile navigation, refresh and independent section recovery", async ({
