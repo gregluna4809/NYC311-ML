@@ -2,15 +2,17 @@
 
 The frontend is a React, TypeScript, and Vite dashboard for NYC311-ML.
 
-It displays:
+* **Overview** shows sampled complaint counts and monthly seven-day closure rates.
+* **Explore** compares boroughs, agencies, resolution categories and top complaint types in charts or tables.
+* **Predictions** submits complaint details to FastAPI.
+* **Model & Data** explains sampling and shows measured performance against baselines.
 
-* Summary statistics for complaints, resolution categories, boroughs, and agencies
-* Resolution category, borough, agency, and top complaint-type charts
-* Historical trend visualizations using Recharts
-* Monthly sampled complaint-volume trends
-* Monthly average resolution-time trends
-* Machine learning model performance comparisons
-* A prediction form backed by the FastAPI `/predict` endpoint
+Nginx serves the app shell for direct links to each page. React Router handles navigation.
+
+## Local checks
+
+Run `npm ci`, `npm run build`, `npx playwright install chromium` and `npm test` from this directory.
+Tests mock API responses and start Vite on port 5173. To check an already running frontend container instead, use `TEST_URL=http://localhost:8080 npm test`.
 
 All dashboard data is loaded from the FastAPI backend. Analytics and trend data are not hardcoded in the frontend.
 
